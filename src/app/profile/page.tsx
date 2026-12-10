@@ -3,6 +3,7 @@
 
 import { useEffect, useState, useRef, useCallback, useMemo } from "react";
 import { Press_Start_2P } from "next/font/google";
+import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import type { Profile } from "@/lib/supabase/client";
 
@@ -98,16 +99,16 @@ function SlimeMascot() {
   const clickWindowTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const resetIdle = useCallback(() => {
-    setIdle(false);
+  const scheduleIdle = useCallback(() => {
     if (idleTimer.current) clearTimeout(idleTimer.current);
     idleTimer.current = setTimeout(() => setIdle(true), 12000);
   }, []);
 
   useEffect(() => {
-    resetIdle();
+    scheduleIdle();
     function onAnyInput(): void {
-      resetIdle();
+      setIdle(false);
+      scheduleIdle();
     }
     window.addEventListener("mousemove", onAnyInput);
     window.addEventListener("keydown", onAnyInput);
@@ -117,10 +118,11 @@ function SlimeMascot() {
       if (idleTimer.current) clearTimeout(idleTimer.current);
       if (clickWindowTimer.current) clearTimeout(clickWindowTimer.current);
     };
-  }, [resetIdle]);
+  }, [scheduleIdle]);
 
   function handleClick(): void {
-    resetIdle();
+    setIdle(false);
+    scheduleIdle();
     clicksRef.current += 1;
     if (clickWindowTimer.current) clearTimeout(clickWindowTimer.current);
     clickWindowTimer.current = setTimeout(() => {
@@ -155,13 +157,23 @@ function SlimeMascot() {
 
 export default function ProfilePage() {
   const supabase = useMemo(() => createClient(), []);
+  const router = useRouter();
 
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [shake, setShake] = useState(false);
   const [message, setMessage] = useState<{ text: string; isError: boolean } | null>(null);
-  const [fireflies, setFireflies] = useState<Firefly[]>([]);
+  const [fireflies] = useState<Firefly[]>(() =>
+    Array.from({ length: 14 }, (_, i) => ({
+      id: i,
+      left: (i * 37) % 90 + 5,
+      top: (i * 53) % 90 + 5,
+      delay: (i * 17) % 8,
+      duration: 10 + ((i * 7) % 10),
+      size: 2 + ((i * 3) % 2),
+    }))
+  );
 
   // Field yang bisa diedit
   const [fullname, setFullname] = useState("");
@@ -170,26 +182,13 @@ export default function ProfilePage() {
   const [gender, setGender] = useState<"L" | "P" | "">("");
 
   useEffect(() => {
-    setFireflies(
-      Array.from({ length: 14 }, (_, i) => ({
-        id: i,
-        left: Math.random() * 90 + 5,
-        top: Math.random() * 90 + 5,
-        delay: Math.random() * 8,
-        duration: 10 + Math.random() * 10,
-        size: 2 + Math.random() * 2,
-      }))
-    );
-  }, []);
-
-  useEffect(() => {
     async function loadProfile(): Promise<void> {
       const {
         data: { user },
       } = await supabase.auth.getUser();
 
       if (!user) {
-        window.location.href = "/login";
+        router.replace("/login");
         return;
       }
 
@@ -215,7 +214,7 @@ export default function ProfilePage() {
     }
 
     loadProfile();
-  }, [supabase]);
+  }, [router, supabase]);
 
   function flashError(text: string): void {
     setMessage({ text, isError: true });
@@ -252,7 +251,7 @@ export default function ProfilePage() {
 
   async function handleSignOut(): Promise<void> {
     await supabase.auth.signOut();
-    window.location.href = "/login";
+    router.push("/login");
   }
 
   return (

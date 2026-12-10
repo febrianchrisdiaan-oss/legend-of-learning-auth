@@ -4,6 +4,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import Script from "next/script";
 import { Press_Start_2P } from "next/font/google";
+import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 
 const pixelFont = Press_Start_2P({ weight: "400", subsets: ["latin"], display: "swap" });
@@ -29,11 +30,11 @@ interface Firefly {
 function createFireflies(): Firefly[] {
   return Array.from({ length: 14 }, (_, i) => ({
     id: i,
-    left: Math.random() * 90 + 5,
-    top: Math.random() * 90 + 5,
-    delay: Math.random() * 8,
-    duration: 10 + Math.random() * 10,
-    size: 2 + Math.random() * 2,
+    left: (i * 37) % 90 + 5,
+    top: (i * 53) % 90 + 5,
+    delay: (i * 17) % 8,
+    duration: 10 + ((i * 7) % 10),
+    size: 2 + ((i * 3) % 2),
   }));
 }
 
@@ -123,16 +124,16 @@ function SlimeMascot({ passwordFocused, hidden }: { passwordFocused: boolean; hi
   const clickWindowTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const resetIdle = useCallback(() => {
-    setIdle(false);
+  const scheduleIdle = useCallback(() => {
     if (idleTimer.current) clearTimeout(idleTimer.current);
     idleTimer.current = setTimeout(() => setIdle(true), 12000);
   }, []);
 
   useEffect(() => {
-    resetIdle();
+    scheduleIdle();
     function onAnyInput(): void {
-      resetIdle();
+      setIdle(false);
+      scheduleIdle();
     }
     window.addEventListener("mousemove", onAnyInput);
     window.addEventListener("keydown", onAnyInput);
@@ -142,11 +143,12 @@ function SlimeMascot({ passwordFocused, hidden }: { passwordFocused: boolean; hi
       if (idleTimer.current) clearTimeout(idleTimer.current);
       if (clickWindowTimer.current) clearTimeout(clickWindowTimer.current);
     };
-  }, [resetIdle]);
+  }, [scheduleIdle]);
 
   function handleClick(): void {
     if (hidden) return;
-    resetIdle();
+    setIdle(false);
+    scheduleIdle();
     clicksRef.current += 1;
     if (clickWindowTimer.current) clearTimeout(clickWindowTimer.current);
     clickWindowTimer.current = setTimeout(() => {
@@ -218,6 +220,7 @@ function CosmicEye({ active }: { active: boolean }) {
 
 export default function RegisterPage() {
   const supabase = useMemo(() => createClient(), []);
+  const router = useRouter();
 
   const [mode, setMode] = useState<Mode>("password");
   const [email, setEmail] = useState("");
@@ -237,29 +240,29 @@ export default function RegisterPage() {
   const [shake, setShake] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  const [fireflies, setFireflies] = useState<Firefly[]>([]);
-  const [firefliesReady, setFirefliesReady] = useState(false);
+  const [fireflies, setFireflies] = useState<Firefly[]>(createFireflies);
   const [cosmicActive, setCosmicActive] = useState(false);
+  const cosmicTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    setFireflies(createFireflies());
-    setFirefliesReady(true);
     window.onTurnstileSuccess = (token: string): void => setCaptchaToken(token);
+    return () => {
+      window.onTurnstileSuccess = undefined;
+      if (cosmicTimer.current) clearTimeout(cosmicTimer.current);
+    };
   }, []);
 
-  useEffect(() => {
-    if (firefliesReady && fireflies.length === 0 && !cosmicActive) {
+  function handleCatchFirefly(id: number): void {
+    const remaining = fireflies.filter((firefly) => firefly.id !== id);
+    setFireflies(remaining);
+
+    if (remaining.length === 0) {
       setCosmicActive(true);
-      const timer = setTimeout(() => {
+      cosmicTimer.current = setTimeout(() => {
         setCosmicActive(false);
         setFireflies(createFireflies());
       }, 12000);
-      return () => clearTimeout(timer);
     }
-  }, [fireflies, firefliesReady, cosmicActive]);
-
-  function handleCatchFirefly(id: number): void {
-    setFireflies((prev) => prev.filter((f) => f.id !== id));
   }
 
   function flashError(text: string): void {
@@ -351,7 +354,7 @@ export default function RegisterPage() {
     if (error) {
       return flashError(error.message);
     }
-    window.location.href = "/profile";
+    router.push("/profile");
   }
 
   return (

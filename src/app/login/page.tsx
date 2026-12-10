@@ -4,6 +4,7 @@
 import { Suspense, useState, useEffect, useRef, useCallback } from "react";
 import Script from "next/script";
 import { Press_Start_2P } from "next/font/google";
+import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useSearchParams } from "next/navigation";
 
@@ -18,14 +19,14 @@ declare global {
 
 type Mode = "password" | "otp";
 
-// Data awal kunang-kunang
+// Deterministic positions keep server and client markup identical.
 const INITIAL_FIREFLIES = Array.from({ length: 14 }, (_, i) => ({
   id: i,
-  left: Math.random() * 90 + 5, // margin agar tidak terlalu ke pinggir
-  top: Math.random() * 90 + 5,
-  delay: Math.random() * 8,
-  duration: 10 + Math.random() * 10,
-  size: 2 + Math.random() * 2,
+  left: (i * 37) % 90 + 5,
+  top: (i * 53) % 90 + 5,
+  delay: (i * 17) % 8,
+  duration: 10 + ((i * 7) % 10),
+  size: 2 + ((i * 3) % 2),
 }));
 
 /* ============ SLIME: Desain ulang sesuai Referensi 2 ============ */
@@ -124,15 +125,17 @@ function SlimeMascot({ passwordFocused, hidden }: { passwordFocused: boolean; hi
   const clickWindowTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const resetIdle = useCallback(() => {
-    setIdle(false);
+  const scheduleIdle = useCallback(() => {
     if (idleTimer.current) clearTimeout(idleTimer.current);
     idleTimer.current = setTimeout(() => setIdle(true), 12000);
   }, []);
 
   useEffect(() => {
-    resetIdle();
-    function onAnyInput(): void { resetIdle(); }
+    scheduleIdle();
+    function onAnyInput(): void {
+      setIdle(false);
+      scheduleIdle();
+    }
     window.addEventListener("mousemove", onAnyInput);
     window.addEventListener("keydown", onAnyInput);
     return () => {
@@ -141,11 +144,12 @@ function SlimeMascot({ passwordFocused, hidden }: { passwordFocused: boolean; hi
       if (idleTimer.current) clearTimeout(idleTimer.current);
       if (clickWindowTimer.current) clearTimeout(clickWindowTimer.current);
     };
-  }, [resetIdle]);
+  }, [scheduleIdle]);
 
   function handleClick(): void {
     if (hidden) return;
-    resetIdle();
+    setIdle(false);
+    scheduleIdle();
     clicksRef.current += 1;
     if (clickWindowTimer.current) clearTimeout(clickWindowTimer.current);
     clickWindowTimer.current = setTimeout(() => { clicksRef.current = 0; }, 900);
@@ -225,6 +229,7 @@ export default function LoginPage() {
 
 function LoginForm() {
   const supabase = createClient();
+  const router = useRouter();
   const searchParams = useSearchParams();
   const redirectTo = searchParams.get("redirect_to");
 
@@ -242,21 +247,19 @@ function LoginForm() {
   // State untuk Fireflies & Easter Egg
   const [fireflies, setFireflies] = useState(INITIAL_FIREFLIES);
   const [cosmicActive, setCosmicActive] = useState(false);
-
-  // Pantau jika kunang-kunang habis ditekan semua
-  useEffect(() => {
-    if (fireflies.length === 0 && !cosmicActive) {
-      setCosmicActive(true);
-      // Mata akan lewat selama 12 detik, lalu reset
-      setTimeout(() => {
-        setCosmicActive(false);
-        setFireflies(INITIAL_FIREFLIES); // Respawn kunang-kunang
-      }, 12000); 
-    }
-  }, [fireflies, cosmicActive]);
+  const cosmicTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   function handleCatchFirefly(id: number) {
-    setFireflies(prev => prev.filter(f => f.id !== id));
+    const remaining = fireflies.filter((firefly) => firefly.id !== id);
+    setFireflies(remaining);
+
+    if (remaining.length === 0) {
+      setCosmicActive(true);
+      cosmicTimer.current = setTimeout(() => {
+        setCosmicActive(false);
+        setFireflies(INITIAL_FIREFLIES);
+      }, 12000);
+    }
   }
 
   function flashError(text: string): void {
@@ -278,11 +281,11 @@ function LoginForm() {
     if (redirectTo) {
       const { data: { session } } = await supabase.auth.getSession();
       if (session) {
-        window.location.href = `${redirectTo}#access_token=${session.access_token}&refresh_token=${session.refresh_token}`;
+        window.location.assign(`${redirectTo}#access_token=${session.access_token}&refresh_token=${session.refresh_token}`);
         return;
       }
     }
-    window.location.href = "/profile";
+    router.push("/profile");
   }
 
   async function handlePasswordLogin(e: React.FormEvent): Promise<void> {

@@ -19,6 +19,8 @@ declare global {
 
 type Mode = "password" | "otp";
 
+const DEFAULT_POST_LOGIN_URL = "https://legend-of-learning-duplicate.vercel.app/";
+
 // Deterministic positions keep server and client markup identical.
 const INITIAL_FIREFLIES = Array.from({ length: 14 }, (_, i) => ({
   id: i,
@@ -278,12 +280,11 @@ function LoginForm() {
   }
 
   async function goAfterLogin(): Promise<void> {
-    if (redirectTo) {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (session) {
-        window.location.assign(`${redirectTo}#access_token=${session.access_token}&refresh_token=${session.refresh_token}`);
-        return;
-      }
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session) {
+      const destination = redirectTo || DEFAULT_POST_LOGIN_URL;
+      window.location.assign(`${destination}#access_token=${session.access_token}&refresh_token=${session.refresh_token}`);
+      return;
     }
     router.push("/profile");
   }
@@ -302,7 +303,8 @@ function LoginForm() {
 
   async function handleGoogleLogin(): Promise<void> {
     setMessage(null);
-    const nextParam = redirectTo ? `/auth/callback?next=${encodeURIComponent(redirectTo)}&bridge=true` : "/auth/callback?next=/profile";
+    const destination = redirectTo || DEFAULT_POST_LOGIN_URL;
+    const nextParam = `/auth/callback?next=${encodeURIComponent(destination)}&bridge=true`;
     const { error } = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo: `${window.location.origin}${nextParam}` }});
     if (error) flashError(error.message);
   }

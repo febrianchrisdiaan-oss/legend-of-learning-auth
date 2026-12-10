@@ -18,7 +18,7 @@ Aplikasi autentikasi berbasis Next.js 16, Supabase, dan Cloudflare Turnstile. Pr
    npm run dev
    ```
 
-Buka [http://localhost:3000](http://localhost:3000). Halaman utama akan mengarahkan pengguna ke halaman login.
+Buka [http://localhost:3000](http://localhost:3000). Halaman utama akan mengarahkan pengguna ke halaman login. Setelah login berhasil, pengguna diarahkan ke `https://legend-of-learning-duplicate.vercel.app/`; parameter `redirect_to` dapat menentukan tujuan lain.
 
 ## Konfigurasi layanan
 
